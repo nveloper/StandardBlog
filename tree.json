@@ -1,0 +1,54 @@
+[
+  {
+    "type": "folder",
+    "name": "Blog Sample",
+    "path": "Blog Sample",
+    "children": [
+      {
+        "type": "file",
+        "name": "my-first-blog-post",
+        "path": "Blog Sample/my-first-blog-post.md",
+        "title": null,
+        "thumbnail": "https://picsum.photos/800/400",
+        "excerpt": "새로운 블로그 룩앤필 테스트 포스트 안녕하세요! 이 글은 블로그 형태로의 개편이 잘 이루어졌는지 확인하기 위한 샘플 마크다운 포스트입니다.  기존 위키의 사이드바 트리를 그대로 유지하면서도, 마치 블로그처럼 작동하도...",
+        "date": "2026-08-07"
+      }
+    ]
+  },
+  {
+    "type": "file",
+    "name": "English Manual",
+    "path": "English Manual.md",
+    "title": "Private Wiki Lite User & Operator Manual",
+    "thumbnail": null,
+    "excerpt": "Private Wiki Lite User & Operator Manual This document explains how to operate and use the Private Wiki Lite, which is o...",
+    "date": "2026-06-09"
+  },
+  {
+    "type": "file",
+    "name": "Korean Manual",
+    "path": "Korean Manual.md",
+    "title": "Private Wiki Lite 운영/이용 메뉴얼",
+    "thumbnail": null,
+    "excerpt": "Private Wiki Lite 운영/이용 메뉴얼 본 문서는 GitHub Pages, Vercel 등 정적 웹 호스팅(Static Web Hosting) 을 위해 최적화된 Private Wiki Lite 의 운영 및...",
+    "date": "2026-06-09"
+  },
+  {
+    "type": "file",
+    "name": "totestthehorizontalscrollbarthatactuallyworks",
+    "path": "totestthehorizontalscrollbarthatactuallyworks.md",
+    "title": null,
+    "thumbnail": null,
+    "excerpt": "",
+    "date": "2026-06-11"
+  },
+  {
+    "type": "file",
+    "name": "welcome",
+    "path": "welcome.md",
+    "title": "Welcome to the Private Wiki Lite!",
+    "thumbnail": null,
+    "excerpt": "Welcome to the Private Wiki Lite! This is a modern, fast, and fully customizable wiki system that runs entirely without ...",
+    "date": "2026-06-09"
+  }
+]

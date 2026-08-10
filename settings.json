@@ -1,12 +1,8 @@
 {
-  "primaryColor": "#978aff",
-  "customFont": null,
-  "customFontUrl": "",
-  "themeMode": "schedule",
-  "siteTitle": "Standard Blog",
-  "faviconUrl": "",
-  "authorName": "Steven",
-  "darkModeStart": "18:00",
-  "darkModeEnd": "06:00",
-  "homeDocument": ""
+    "siteTitle":  "Private Wiki Lite",
+    "homeDocument":  "welcome.md",
+    "faviconUrl":  "",
+    "customFontUrl":  "assets/fonts/General.ttf",
+    "customFont":  "GoogleSans",
+    "authorName":  "Admin"
 }
