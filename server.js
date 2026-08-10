@@ -70,10 +70,60 @@ function buildTree(dirPath, basePath = '') {
         children: children
       });
     } else if (item.toLowerCase().endsWith('.md')) {
+      let thumbnail = null;
+      let excerpt = '';
+      let mdTitle = null;
+      let mdAuthor = null;
+      let mdDate = null;
+      try {
+        const content = fs.readFileSync(fullPath, 'utf8');
+        
+        // Extract frontmatter
+        const fmMatch = content.match(/^---\n([\s\S]*?)\n---/);
+        if (fmMatch) {
+          const fm = fmMatch[1];
+          const authorMatch = fm.match(/^author:\s*(.+)$/m);
+          if (authorMatch) mdAuthor = authorMatch[1].trim();
+          const dateMatch = fm.match(/^date:\s*(.+)$/m);
+          if (dateMatch) mdDate = dateMatch[1].trim();
+        }
+
+        const titleMatch = content.match(/^#\s+(.+)$/m);
+        if (titleMatch) {
+          mdTitle = titleMatch[1].trim();
+        }
+        const imgMatch = content.match(/!\[.*?\]\((.*?)\)|<img[^>]+src=["']([^"']+)["']/i);
+        if (imgMatch) {
+          thumbnail = imgMatch[1] || imgMatch[2];
+        }
+        // Extract plain text excerpt (remove markdown syntax)
+        let normalizedContent = content.replace(/\r\n/g, '\n');
+        let plainText = normalizedContent.replace(/^---\n[\s\S]*?\n---\n*/, ''); // Remove frontmatter
+        plainText = plainText.replace(/^#\s+.+\n*/, ''); // Remove title
+        plainText = plainText
+          .replace(/!\[.*?\]\(.*?\)/g, '') // Remove images
+          .replace(/<[^>]*>?/gm, '') // Remove HTML
+          .replace(/[#*`_~]/g, '') // Remove basic markdown
+          .replace(/\n+/g, ' ') // Replace newlines with spaces
+          .trim();
+        excerpt = plainText.substring(0, 120);
+        if (plainText.length > 120) excerpt += '...';
+      } catch (e) {
+        // Ignore read errors for tree building
+      }
+      
+      // Format date YYYY-MM-DD
+      const date = stat.mtime.toISOString().split('T')[0];
+
       tree.push({
         type: 'file',
         name: item.replace(/\.md$/i, ''),
-        path: relPath
+        path: relPath,
+        title: mdTitle,
+        author: mdAuthor,
+        thumbnail: thumbnail,
+        excerpt: excerpt,
+        date: mdDate || date
       });
     }
   });
@@ -275,7 +325,19 @@ app.post('/api/create/file', requireAuth, (req, res) => {
     if (fs.existsSync(newFilePath)) {
       return res.status(409).json({ error: 'File already exists' });
     }
-    fs.writeFileSync(newFilePath, '# ' + fileName.replace(/\.md$/i, '') + '\n\n', 'utf8');
+    const titleName = fileName.replace(/\.md$/i, '');
+    const author = req.body.author || 'Admin';
+      
+    const now = new Date();
+    // Format as YYYY-MM-DD HH:MM
+    const dateStr = now.getFullYear() + '-' + 
+                    String(now.getMonth() + 1).padStart(2, '0') + '-' + 
+                    String(now.getDate()).padStart(2, '0') + ' ' + 
+                    String(now.getHours()).padStart(2, '0') + ':' + 
+                    String(now.getMinutes()).padStart(2, '0');
+      
+    const initialContent = `---\nauthor: ${author}\ndate: ${dateStr}\n---\n\n# ${titleName}\n\n`;
+    fs.writeFileSync(newFilePath, initialContent, 'utf8');
     res.json({ success: true });
   } catch (error) {
     console.error('Error creating file:', error);
@@ -420,8 +482,18 @@ app.get('/api/settings', (req, res) => {
 
 // API: Save Settings
 app.post('/api/settings', requireAuth, (req, res) => {
-  const { primaryColor, customFont, customFontUrl, themeMode, siteTitle, faviconUrl, darkModeStart, darkModeEnd, homeDocument } = req.body;
-  const settings = { primaryColor, customFont, customFontUrl, themeMode, siteTitle, faviconUrl, darkModeStart, darkModeEnd, homeDocument };
+  const { primaryColor, customFont, customFontUrl, themeMode, siteTitle, faviconUrl, darkModeStart, darkModeEnd, homeDocument, authorName } = req.body;
+  
+  let currentSettings = {};
+  if (fs.existsSync(SETTINGS_FILE)) {
+    try { currentSettings = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')); } catch(e) {}
+  }
+  
+  const settings = { 
+    ...currentSettings,
+    primaryColor, customFont, customFontUrl, themeMode, siteTitle, faviconUrl, darkModeStart, darkModeEnd, homeDocument, authorName 
+  };
+  
   try {
     fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2), 'utf8');
     res.json({ success: true, settings });
@@ -485,3 +557,4 @@ app.get('/api/uploads/favicons', (req, res) => {
 app.listen(PORT, () => {
   console.log(`Wiki server running at http://localhost:${PORT}`);
 });
+

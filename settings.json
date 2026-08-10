@@ -1,8 +1,12 @@
 {
   "primaryColor": "#978aff",
-  "customFont": "CustomFont_GoogleSansMediumttf",
-  "customFontUrl": "/uploads/fonts/GoogleSans-Medium.ttf",
+  "customFont": null,
+  "customFontUrl": "",
   "themeMode": "schedule",
-  "siteTitle": "DB-less Wiki",
-  "faviconUrl": "/uploads/favicons/dark-3x.png"
+  "siteTitle": "Standard Blog",
+  "faviconUrl": "",
+  "authorName": "Steven",
+  "darkModeStart": "18:00",
+  "darkModeEnd": "06:00",
+  "homeDocument": ""
 }

@@ -33,7 +33,9 @@ document.addEventListener('DOMContentLoaded', () => {
             currentPath = '';
             if (historyMode === 'push') window.history.pushState({ path: '' }, '', '/');
             if (historyMode === 'replace') window.history.replaceState({ path: '' }, '', '/');
-            markdownContainer.innerHTML = getEmptyStateHtml();
+            
+            // Render root folder list
+            renderFolder('', { children: globalTreeData, type: 'folder', name: currentSettings.siteTitle || 'Home', path: '' });
             document.querySelectorAll('.tree-item').forEach(el => el.classList.remove('active'));
         }
     }
@@ -141,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             const iconElement = document.createElement('md-icon');
             const textElement = document.createElement('span');
-            textElement.textContent = item.name;
+            textElement.textContent = item.title || item.name;
 
             if (item.type === 'folder') {
                 iconElement.textContent = 'folder';
@@ -166,6 +168,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 itemDiv.addEventListener('click', async () => {
+                    window.history.pushState({ path: item.path }, '', '/?path=' + encodeURIComponent(item.path));
+                    loadContent(item.path);
+                    
                     const isOpening = !childrenWrapper.classList.contains('open');
                     if (isOpening && !itemDiv.dataset.loaded) {
                         iconElement.textContent = 'hourglass_empty';
@@ -346,13 +351,324 @@ document.addEventListener('DOMContentLoaded', () => {
         return text;
     }
 
+    function findNodeInTree(path, tree) {
+        for (let item of tree) {
+            if (item.path === path) return item;
+            if (item.children) {
+                const found = findNodeInTree(path, item.children);
+                if (found) return found;
+            }
+        }
+        return null;
+    }
+
+    function renderFolder(path, folderNode) {
+        currentPath = path;
+        
+        let breadcrumbsHtml = '';
+        let headerHtml = '';
+        let carouselHtml = '';
+        
+        if (path) {
+            breadcrumbsHtml = `<div class="breadcrumbs" style="margin-bottom: 24px; font-size: 14px; color: var(--md-sys-color-primary);">`;
+            breadcrumbsHtml += `<span class="breadcrumb-folder" data-path="" style="cursor:pointer; opacity:0.7;">Home</span> `;
+            const parts = path.split('/');
+            let currentFolderPath = '';
+            parts.forEach((p, index) => {
+                breadcrumbsHtml += `<md-icon style="font-size: 16px; opacity:0.5; vertical-align: middle;">chevron_right</md-icon> `;
+                if (index === parts.length - 1) {
+                    breadcrumbsHtml += `<span class="breadcrumb-current" style="cursor:pointer; font-weight:500;">${p}</span>`;
+                } else {
+                    currentFolderPath += (currentFolderPath ? '/' : '') + p;
+                    breadcrumbsHtml += `<span class="breadcrumb-folder" data-path="${currentFolderPath}" style="cursor:pointer; opacity:0.7;">${p}</span>`;
+                }
+            });
+            breadcrumbsHtml += `</div>`;
+            
+            const folderName = path.split('/').pop();
+            headerHtml = `
+                <div class="blog-header" style="margin-bottom: 32px; padding-bottom: 16px; border-bottom: 1px solid var(--md-sys-color-surface-variant); animation: fadeIn 0.3s ease;">
+                    <h1 style="margin: 0 0 16px 0; font-size: 32px; font-weight: 700;">${folderName}</h1>
+                </div>
+            `;
+        } else {
+            let allPosts = [];
+            function flattenTree(node) {
+                if (node.type === 'file') allPosts.push(node);
+                if (node.children) node.children.forEach(flattenTree);
+            }
+            flattenTree({ children: globalTreeData });
+            
+            // Sort allPosts by date descending (robust date parsing for all browsers)
+            allPosts.sort((a, b) => {
+                const parseDate = (d) => {
+                    if (!d) return 0;
+                    const safe = d.replace(' ', 'T');
+                    return new Date(safe).getTime() || 0;
+                };
+                return parseDate(b.date) - parseDate(a.date);
+            });
+            
+            let carouselPosts = allPosts.filter(p => p.thumbnail);
+            if (carouselPosts.length < 5) {
+                const noThumbPosts = allPosts.filter(p => !p.thumbnail);
+                carouselPosts = carouselPosts.concat(noThumbPosts).slice(0, 5);
+            } else {
+                carouselPosts = carouselPosts.slice(0, 5);
+            }
+            
+            if (carouselPosts.length > 0) {
+                let slides = carouselPosts.map((post, i) => `
+                    <div class="carousel-slide" style="opacity: ${i === 0 ? 1 : 0}; transition: opacity 0.5s ease; position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 24px; border-radius: 16px; overflow: hidden; cursor: pointer; text-decoration: none;" data-path="${post.path}">
+                        <div style="position: absolute; inset: 0; background-image: url('${post.thumbnail || ''}'); background-size: cover; background-position: center; filter: ${post.thumbnail ? 'brightness(0.7)' : 'brightness(0.9) grayscale(100%)'}; z-index: 0;"></div>
+                        ${!post.thumbnail ? `<div style="position: absolute; inset: 0; background: linear-gradient(135deg, var(--md-sys-color-primary-container), var(--md-sys-color-secondary-container)); z-index: 0;"></div>` : ''}
+                        <div style="position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, transparent 60%); z-index: 1;"></div>
+                        <div style="position: relative; z-index: 2; color: white;">
+                            <div style="font-size: 28px; font-weight: 800; margin-bottom: 8px; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">${post.title || post.name}</div>
+                            <div style="font-size: 14px; font-weight: 400; opacity: 0.9; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${post.excerpt || ''}</div>
+                        </div>
+                    </div>
+                `).join('');
+                
+                carouselHtml = `
+                    <div class="home-carousel" style="position: relative; width: 100%; height: 300px; margin-bottom: 32px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); background: var(--md-sys-color-surface-container);">
+                        ${slides}
+                        <div style="position: absolute; bottom: 16px; right: 24px; z-index: 3; display: flex; gap: 8px;" class="carousel-indicators">
+                            ${carouselPosts.map((_, i) => `<div style="width: 8px; height: 8px; border-radius: 50%; background: white; opacity: ${i === 0 ? 1 : 0.5}; transition: opacity 0.3s;" data-index="${i}"></div>`).join('')}
+                        </div>
+                    </div>
+                `;
+                
+                setTimeout(() => {
+                    const slides = document.querySelectorAll('.carousel-slide');
+                    const indicators = document.querySelectorAll('.carousel-indicators div');
+                    let currentIndex = 0;
+                    
+                    function showSlide(index) {
+                        slides.forEach((s, i) => s.style.opacity = i === index ? 1 : 0);
+                        indicators.forEach((ind, i) => ind.style.opacity = i === index ? 1 : 0.5);
+                    }
+                    
+                    if (slides.length > 1) {
+                        if (window.homeCarouselInterval) clearInterval(window.homeCarouselInterval);
+                        window.homeCarouselInterval = setInterval(() => {
+                            currentIndex = (currentIndex + 1) % slides.length;
+                            showSlide(currentIndex);
+                        }, 5000);
+                    }
+                    
+                    slides.forEach((slide) => {
+                        slide.addEventListener('click', () => {
+                            const targetPath = slide.getAttribute('data-path');
+                            window.history.pushState({ path: targetPath }, '', '/?path=' + encodeURIComponent(targetPath));
+                            loadContent(targetPath);
+                        });
+                    });
+                    
+                    // Feed logic
+                    if (!path && allPosts) {
+                        let feedIndex = 0;
+                        const feedCount = 10;
+                        const feedContainer = document.getElementById('all-posts-feed');
+                        const loadMoreBtn = document.getElementById('load-more-btn');
+                        
+                        if (feedContainer && loadMoreBtn) {
+                            function renderFeedItems() {
+                                const nextPosts = allPosts.slice(feedIndex, feedIndex + feedCount);
+                                if (nextPosts.length === 0) return;
+                                
+                                let html = nextPosts.map(child => {
+                                    const icon = 'description';
+                                    const fallbackStr = `<div style="width: 48px; height: 48px; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><md-icon style="color: var(--md-sys-color-primary);">${icon}</md-icon></div>`;
+                                    const thumbnailHtml = child.thumbnail 
+                                        ? `<div style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; border-radius: 8px; overflow: hidden; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><img src="${child.thumbnail}" style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; object-fit: cover; display: block;" onerror="this.outerHTML='<div style=\'width: 48px; height: 48px; display: flex; justify-content: center; align-items: center;\'><md-icon style=\'color: var(--md-sys-color-primary);\'>${icon}</md-icon></div>'"></div>` 
+                                        : fallbackStr;
+                                    
+                                    const dateHtml = child.date
+                                        ? `<div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; margin-left: auto;">${child.date}</div>`
+                                        : '';
+                    
+                                    const descriptionText = (child.excerpt || 'Document');
+                                    
+                                    return `
+                                    <div class="list-item" data-path="${child.path}" style="display: flex; align-items: center; padding: 12px 16px; background: var(--md-sys-color-surface); border: 1px solid var(--md-sys-color-surface-variant); border-radius: 12px; cursor: pointer; transition: background 0.2s, transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.background='var(--md-sys-color-surface-variant)'; this.style.transform='translateY(-2px)'; this.style.boxShadow='0 4px 8px rgba(0,0,0,0.1)';" onmouseout="this.style.background='var(--md-sys-color-surface)'; this.style.transform='none'; this.style.boxShadow='none';">
+                                        ${thumbnailHtml}
+                                        <div style="margin-left: 16px; flex-grow: 1; min-width: 0;">
+                                            <div style="font-weight: 600; font-size: 16px; color: var(--md-sys-color-on-surface); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${child.title || child.name}</div>
+                                            <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-height: 40px;">${descriptionText}</div>
+                                        </div>
+                                        ${dateHtml}
+                                    </div>
+                                    `;
+                                }).join('');
+                                
+                                feedContainer.insertAdjacentHTML('beforeend', html);
+                                feedIndex += feedCount;
+                                
+                                if (feedIndex >= allPosts.length) {
+                                    loadMoreBtn.style.display = 'none';
+                                }
+                                
+                                feedContainer.querySelectorAll('.list-item:not(.bound)').forEach(el => {
+                                    el.classList.add('bound');
+                                    el.addEventListener('click', () => {
+                                        const targetPath = el.getAttribute('data-path');
+                                        window.history.pushState({ path: targetPath }, '', '/?path=' + encodeURIComponent(targetPath));
+                                        loadContent(targetPath);
+                                    });
+                                });
+                            }
+                            
+                            renderFeedItems();
+                            loadMoreBtn.addEventListener('click', renderFeedItems);
+                        }
+                    }
+                }, 0);
+            }
+        }
+    
+
+        let listHtml = '';
+        if (!path) {
+            listHtml = `
+            <style>
+                  .home-carousel { height: 225px !important; }
+                  .home-layout-grid { grid-template-columns: 1fr !important; }
+                  @media (min-width: 768px) { 
+                      .home-layout-grid { 
+                          grid-template-columns: 2fr 1fr !important; 
+                          align-items: stretch !important; 
+                      }
+                      .home-carousel { 
+                          height: 375px !important; 
+                          margin-bottom: 0 !important;
+                      }
+                      .home-left, .home-right {
+                          height: 375px;
+                      }
+                      .home-right { 
+                          display: flex; 
+                          flex-direction: column; 
+                      }
+                      .home-right .blog-list.directory-scroll {
+                          flex-grow: 1;
+                          max-height: none !important;
+                          overflow-y: auto;
+                          min-height: 0;
+                          padding-right: 4px;
+                      }
+                  }
+              </style>
+            <div class="home-layout-grid" style="display: grid; gap: 32px; align-items: start;">
+                <div class="home-left">
+                    ${carouselHtml}
+                </div>
+                <div class="home-right">
+                    <div style="font-size: 18px; font-weight: 600; margin-bottom: 16px;">Directory</div>
+                    <style>
+                        .directory-scroll::-webkit-scrollbar { width: 6px; }
+                        .directory-scroll::-webkit-scrollbar-track { background: transparent; }
+                        .directory-scroll::-webkit-scrollbar-thumb { background: var(--md-sys-color-outline-variant); border-radius: 4px; }
+                        .directory-scroll::-webkit-scrollbar-thumb:hover { background: var(--md-sys-color-outline); }
+                    </style>
+                    <div class="blog-list directory-scroll" style="display: flex; flex-direction: column; gap: 16px; max-height: 300px; overflow-y: auto; padding-right: 4px;">
+            `;
+        } else {
+            listHtml = '<div class="blog-list" style="display: flex; flex-direction: column; gap: 16px;">';
+        }
+        
+        if (folderNode && folderNode.children) {
+            folderNode.children.forEach(child => {
+                const childName = child.title || child.name;
+                const icon = child.type === 'folder' ? 'folder' : 'description';
+                const isFolder = child.type === 'folder';
+                const clickPath = child.path;
+                
+                const fallbackStr = `<div style="width: 48px; height: 48px; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><md-icon style="color: var(--md-sys-color-primary);">${icon}</md-icon></div>`;
+                const thumbnailHtml = child.thumbnail 
+                    ? `<div style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; border-radius: 8px; overflow: hidden; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><img src="${child.thumbnail}" style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; object-fit: cover; display: block;" onerror="this.outerHTML='<div style=\\'width: 48px; height: 48px; display: flex; justify-content: center; align-items: center;\\'><md-icon style=\\'color: var(--md-sys-color-primary);\\'>${icon}</md-icon></div>'"></div>` 
+                    : fallbackStr;
+                
+                const dateHtml = child.date
+                    ? `<div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; margin-left: auto;">${child.date}</div>`
+                    : ``;
+
+                const descriptionText = isFolder ? 'Folder' : (child.excerpt || 'Document');
+
+                listHtml += `
+                    <div class="blog-card folder-card-item" data-path="${clickPath}" style="padding: 16px; border-radius: 12px; border: 1px solid var(--md-sys-color-outline-variant); cursor: pointer; transition: background 0.2s; display: flex; align-items: center; gap: 16px;" onmouseover="this.style.background='var(--md-sys-color-surface-container)'" onmouseout="this.style.background='transparent'">
+                        ${thumbnailHtml}
+                        <div style="flex: 1; min-width: 0;">
+                            <div style="font-size: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${childName}</div>
+                            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${descriptionText}</div>
+                        </div>
+                        ${dateHtml}
+                    </div>
+                `;
+            });
+        }
+        
+        if (folderNode && folderNode.children && folderNode.children.length === 0) {
+            listHtml += `<div style="padding: 32px; text-align: center; color: var(--md-sys-color-on-surface-variant);">No posts have been written yet.</div>`;
+        }
+        
+        listHtml += "</div>";
+        
+        if (!path) {
+            listHtml += `
+                </div>
+            </div>
+            
+            <div class="home-bottom" style="margin-top: 48px;">
+                <div style="font-size: 24px; font-weight: 700; margin-bottom: 24px;">All Posts</div>
+                <div id="all-posts-feed" style="display: flex; flex-direction: column; gap: 16px;"></div>
+                <div style="text-align: center; margin-top: 24px;">
+                    <md-filled-button id="load-more-btn" style="border-radius: 20px;">Load More</md-filled-button>
+                </div>
+            </div>
+            `;
+        }
+        
+        markdownContainer.innerHTML = breadcrumbsHtml + headerHtml + listHtml;
+        
+        markdownContainer.querySelectorAll(".breadcrumb-folder").forEach(el => {
+            el.addEventListener("click", () => {
+                const targetPath = el.getAttribute("data-path");
+                window.history.pushState({ path: targetPath }, "", "/?path=" + encodeURIComponent(targetPath));
+                loadContent(targetPath);
+            });
+        });
+        
+        markdownContainer.querySelectorAll('.folder-card-item').forEach(el => {
+            el.addEventListener('click', () => {
+                const targetPath = el.getAttribute('data-path');
+                window.history.pushState({ path: targetPath }, '', '/?path=' + encodeURIComponent(targetPath));
+                loadContent(targetPath);
+            });
+        });
+        
+        if (window.innerWidth <= 768) {
+            sidebar.classList.add('hidden');
+        }
+    }
+
     async function loadContent(path) {
-        if (!path) return;
+        if (!path) {
+            loadHome('push');
+            return;
+        }
         
         currentPath = path;
         
         // Add loading state
         markdownContainer.innerHTML = '<div style="text-align: center; padding: 40px;"><md-circular-progress indeterminate></md-circular-progress></div>';
+
+        const normalizedPath = path.endsWith('.md') ? path.slice(0, -3) : path;
+        const node = findNodeInTree(normalizedPath, globalTreeData);
+        if (node && node.type === 'folder' && !path.endsWith('.md')) {
+            renderFolder(normalizedPath, node);
+            return;
+        }
 
         try {
             // Encode the path for the API call to handle spaces and special chars
@@ -407,14 +723,61 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     currentFolderPath += (currentFolderPath ? '/' : '') + p;
                     // Folder (clickable)
-                    breadcrumbsHtml += `<span class="breadcrumb-folder" data-path="${currentFolderPath}/${p}" style="cursor:pointer; opacity:0.7; transition:opacity 0.2s;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.7" title="Load ${p}.md">${p}</span>`;
+                    breadcrumbsHtml += `<span class="breadcrumb-folder" data-path="${currentFolderPath}" style="cursor:pointer; opacity:0.7; transition:opacity 0.2s;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.7" title="Load folder ${p}">${p}</span>`;
                 }
             });
             breadcrumbsHtml += `</div>`;
 
             // Parse markdown to HTML using Marked.js after applying macros
             const processedText = processTimeMacros(markdownText);
-            markdownContainer.innerHTML = breadcrumbsHtml + marked.parse(processedText);
+            
+            // Blog Post Header Logic
+            let title = path.split('/').pop().replace('.md', '');
+            let category = path.split('/').slice(0, -1).join(' / ') || 'Home';
+            let contentToParse = processedText;
+            let postAuthor = currentSettings.authorName || 'Admin';
+            let postDate = '';
+            
+            // Extract frontmatter
+            const fmMatch = contentToParse.match(/^---\n([\s\S]*?)\n---/);
+            if (fmMatch) {
+                const fm = fmMatch[1];
+                const authorMatch = fm.match(/^author:\s*(.+)$/m);
+                if (authorMatch) postAuthor = authorMatch[1].trim();
+                const dateMatch = fm.match(/^date:\s*(.+)$/m);
+                if (dateMatch) postDate = dateMatch[1].trim();
+                
+                contentToParse = contentToParse.replace(/^---\n[\s\S]*?\n---\n*/, '').trim();
+            }
+
+            const titleMatch = contentToParse.match(/^#\s+(.+)$/m);
+            if (titleMatch && contentToParse.indexOf(titleMatch[0]) < 10) {
+                title = titleMatch[1];
+                contentToParse = contentToParse.replace(titleMatch[0], '').trim();
+            }
+            
+            const dateHtml = postDate ? `
+                <div style="display: flex; align-items: center; gap: 4px; margin-left: 8px;">
+                    <md-icon style="font-size: 18px;">calendar_today</md-icon>
+                    <span>${postDate}</span>
+                </div>
+            ` : '';
+
+            const headerHtml = `
+                <div class="blog-header" style="margin-bottom: 32px; padding-bottom: 16px; border-bottom: 1px solid var(--md-sys-color-surface-variant); animation: fadeIn 0.3s ease;">
+                    <div style="font-size: 14px; color: var(--md-sys-color-primary); font-weight: 500; margin-bottom: 8px;">${category}</div>
+                    <h1 style="margin: 0 0 16px 0; font-size: 32px; font-weight: 700; line-height: 1.3;">${title}</h1>
+                    <div style="display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--md-sys-color-on-surface-variant);">
+                        <div style="display: flex; align-items: center; gap: 4px;">
+                            <md-icon style="font-size: 18px;">person</md-icon>
+                            <span>${postAuthor}</span>
+                        </div>
+                        ${dateHtml}
+                    </div>
+                </div>
+            `;
+            
+            markdownContainer.innerHTML = breadcrumbsHtml + headerHtml + marked.parse(contentToParse);
 
             // Wrap tables in responsive divs for mobile horizontal scrolling
             markdownContainer.querySelectorAll('table').forEach(table => {
@@ -427,6 +790,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 wrapper.appendChild(table);
                 table.style.marginBottom = '0'; // Remove inner margin
             });
+
+            // Bind breadcrumb click listeners
+            markdownContainer.querySelectorAll('.breadcrumb-folder').forEach(el => {
+                el.addEventListener('click', () => {
+                    const targetPath = el.getAttribute('data-path');
+                    window.history.pushState({ path: targetPath }, '', '/?path=' + encodeURIComponent(targetPath));
+                    loadContent(targetPath);
+                });
+            });
+            const homeCrumb = markdownContainer.querySelector('.breadcrumb-home');
+            if (homeCrumb) {
+                homeCrumb.addEventListener('click', () => {
+                    window.history.pushState({ path: '' }, '', '/');
+                    loadContent('');
+                });
+            }
 
             // SPA routing for internal markdown links
             markdownContainer.querySelectorAll('a').forEach(a => {
@@ -462,7 +841,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             markdownContainer.querySelectorAll('.breadcrumb-folder').forEach(el => {
                 el.addEventListener('click', () => {
-                    const targetPath = el.getAttribute('data-path') + '.md';
+                    const targetPath = el.getAttribute('data-path');
                     window.history.pushState({ path: targetPath }, '', '/?path=' + encodeURIComponent(targetPath));
                     loadContent(targetPath);
                     currentPath = targetPath;
@@ -776,10 +1155,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 textarea.value = currentMarkdown;
             }
         } else {
-            textarea.value = currentMarkdown;
+            if (!currentMarkdown.trim() && currentPath.endsWith('.md')) {
+                const now = new Date();
+                const dateStr = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+                const titleName = currentPath.split('/').pop().replace(/\.md$/i, '');
+                textarea.value = `---\nauthor: ${currentSettings.authorName || 'Admin'}\ndate: ${dateStr}\n---\n\n# ${titleName}\n\n`;
+            } else {
+                textarea.value = currentMarkdown;
+            }
         }
         
-        previewPane.innerHTML = marked.parse(textarea.value);
+        previewPane.innerHTML = marked.parse(textarea.value.replace(/^---\n[\s\S]*?\n---\n*/, ''));
 
         // Responsive handling for Edit/Preview split
         const togglePreviewBtn = document.getElementById('mobile-toggle-preview');
@@ -839,7 +1225,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         cm.on('change', () => {
             const val = cm.getValue();
-            previewPane.innerHTML = marked.parse(val);
+            previewPane.innerHTML = marked.parse(val.replace(/^---\n[\s\S]*?\n---\n*/, ''));
             
             saveStatus.textContent = 'Unsaved changes';
             clearTimeout(autoSaveTimer);
@@ -913,8 +1299,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    let currentSettings = { primaryColor: '#6750A4', customFont: null, customFontUrl: null, themeMode: 'system', siteTitle: 'DB-less Wiki', faviconUrl: null, darkModeStart: '18:00', darkModeEnd: '06:00', homeDocument: '' };
+    let currentSettings = { primaryColor: '#6750A4', customFont: null, customFontUrl: null, themeMode: 'system', siteTitle: 'DB-less Wiki', faviconUrl: null, darkModeStart: '18:00', darkModeEnd: '06:00', homeDocument: '', authorName: 'Admin' };
     const siteTitleInput = document.getElementById('site-title-input');
+    const authorNameInput = document.getElementById('author-name-input');
     const homeDocumentInput = document.getElementById('home-document-input');
     const appTitle = document.getElementById('app-title');
     const pageTitle = document.getElementById('page-title');
@@ -1047,6 +1434,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('dark-mode-start').value = currentSettings.darkModeStart || '18:00';
         document.getElementById('dark-mode-end').value = currentSettings.darkModeEnd || '06:00';
         siteTitleInput.value = currentSettings.siteTitle || 'DB-less Wiki';
+        if (authorNameInput) authorNameInput.value = currentSettings.authorName || 'Admin';
         if (homeDocumentInput) homeDocumentInput.value = currentSettings.homeDocument || '';
         fontUploadInput.value = '';
         fontUploadStatus.textContent = 'No file selected';
@@ -1191,6 +1579,7 @@ document.addEventListener('DOMContentLoaded', () => {
         currentSettings.darkModeStart = document.getElementById('dark-mode-start').value || '18:00';
         currentSettings.darkModeEnd = document.getElementById('dark-mode-end').value || '06:00';
         currentSettings.siteTitle = siteTitleInput.value || 'DB-less Wiki';
+        if (authorNameInput) currentSettings.authorName = authorNameInput.value || 'Admin';
         if (homeDocumentInput) currentSettings.homeDocument = homeDocumentInput.value || '';
         applySiteTitle(currentSettings.siteTitle);
         updateTheme();
@@ -1426,7 +1815,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const res = await fetch(apiPath, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
-                    body: JSON.stringify({ path: currentActionPath, name })
+                    body: JSON.stringify({ path: currentActionPath, name, author: currentSettings.authorName })
                 });
                 
                 if (res.status === 401) {

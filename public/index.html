@@ -53,7 +53,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/edit/continuelist.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/edit/closebrackets.min.js"></script>
 
-    <link rel="stylesheet" href="style.css?v=34">
+    <link rel="stylesheet" href="style.css?v=52">
 </head>
 <body class="light-theme">
     <header class="app-header">
@@ -106,6 +106,7 @@
         <div slot="headline">Settings</div>
         <form slot="content" id="settings-form" method="dialog" style="display:flex; flex-direction:column; gap:16px;">
             <md-outlined-text-field label="Site Title" id="site-title-input" style="width:100%;"></md-outlined-text-field>
+            <md-outlined-text-field label="Author Name" id="author-name-input" style="width:100%;"></md-outlined-text-field>
             <md-outlined-text-field label="Home Document (e.g. welcome.md)" id="home-document-input" style="width:100%;" supporting-text="Leave empty for default empty state"></md-outlined-text-field>
             <md-outlined-select label="Theme Mode" id="theme-mode-select" style="width:100%;">
                 <md-select-option value="system"><div slot="headline">System Default</div></md-select-option>
@@ -315,6 +316,6 @@
         </div>
     </div>
 
-    <script src="app.js?v=42" type="module"></script>
+    <script src="app.js?v=65" type="module"></script>
 </body>
 </html>
