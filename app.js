@@ -21,6 +21,29 @@ document.addEventListener('DOMContentLoaded', () => {
         <p>Select a document from the left sidebar to start reading.</p>
     `;
 
+    function resolveDocPath(docPath, relTarget) {
+        const encodedDocPath = (docPath || '').split('/').map(encodeURIComponent).join('/');
+        const base = new URL(encodedDocPath, 'https://doc.local/');
+        const resolved = new URL(relTarget, base);
+        let decodedPath = resolved.pathname;
+        try {
+            decodedPath = decodeURIComponent(resolved.pathname);
+        } catch (e) {
+            // Keep raw pathname if percent-decoding fails
+        }
+        return {
+            path: decodedPath.replace(/^\/+/, ''),
+            hash: resolved.hash || ''
+        };
+    }
+
+    function resolveDocAssetUrl(docPath, target) {
+        const trimmed = (target || '').trim();
+        if (!trimmed || /^(https?:|data:|blob:|\/|docs\/)/i.test(trimmed)) return trimmed;
+        const { path, hash } = resolveDocPath(docPath, trimmed);
+        return 'docs/' + path.split('/').map(encodeURIComponent).join('/') + hash;
+    }
+
     function loadHome(historyMode = 'push') {
         if (globalConfig.homeDocument) {
             currentPath = globalConfig.homeDocument;
@@ -280,17 +303,20 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             
             if (carouselPosts.length > 0) {
-                let slides = carouselPosts.map((post, i) => `
+                let slides = carouselPosts.map((post, i) => {
+                    const thumbUrl = post.thumbnail ? resolveDocAssetUrl(post.path, post.thumbnail).replace(/'/g, '%27') : '';
+                    return `
                     <div class="carousel-slide" style="opacity: ${i === 0 ? 1 : 0}; transition: opacity 0.5s ease; position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 24px; border-radius: 16px; overflow: hidden; cursor: pointer; text-decoration: none;" data-path="${post.path}">
-                        <div style="position: absolute; inset: 0; background-image: url('${post.thumbnail || ''}'); background-size: cover; background-position: center; filter: ${post.thumbnail ? 'brightness(0.7)' : 'brightness(0.9) grayscale(100%)'}; z-index: 0;"></div>
-                        ${!post.thumbnail ? `<div style="position: absolute; inset: 0; background: linear-gradient(135deg, var(--md-sys-color-primary-container), var(--md-sys-color-secondary-container)); z-index: 0;"></div>` : ''}
+                        <div style="position: absolute; inset: 0; background-image: url('${thumbUrl}'); background-size: cover; background-position: center; filter: ${thumbUrl ? 'brightness(0.7)' : 'brightness(0.9) grayscale(100%)'}; z-index: 0;"></div>
+                        ${!thumbUrl ? `<div style="position: absolute; inset: 0; background: linear-gradient(135deg, var(--md-sys-color-primary-container), var(--md-sys-color-secondary-container)); z-index: 0;"></div>` : ''}
                         <div style="position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, transparent 60%); z-index: 1;"></div>
                         <div style="position: relative; z-index: 2; color: white;">
                             <div style="font-size: 28px; font-weight: 800; margin-bottom: 8px; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">${post.title || post.name}</div>
                             <div style="font-size: 14px; font-weight: 400; opacity: 0.9; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${post.excerpt || ''}</div>
                         </div>
                     </div>
-                `).join('');
+                `;
+                }).join('');
                 
                 carouselHtml = `
                     <div class="home-carousel" style="position: relative; width: 100%; height: 300px; margin-bottom: 32px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); background: var(--md-sys-color-surface-container);">
@@ -342,8 +368,9 @@ document.addEventListener('DOMContentLoaded', () => {
                                 let html = nextPosts.map(child => {
                                     const icon = 'description';
                                     const fallbackStr = `<div style="width: 48px; height: 48px; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><md-icon style="color: var(--md-sys-color-primary);">${icon}</md-icon></div>`;
-                                    const thumbnailHtml = child.thumbnail 
-                                        ? `<div style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; border-radius: 8px; overflow: hidden; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><img src="${child.thumbnail}" style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; object-fit: cover; display: block;" onerror="this.outerHTML='<div style=\'width: 48px; height: 48px; display: flex; justify-content: center; align-items: center;\'><md-icon style=\'color: var(--md-sys-color-primary);\'>${icon}</md-icon></div>'"></div>` 
+                                    const resolvedThumb = child.thumbnail ? resolveDocAssetUrl(child.path, child.thumbnail) : '';
+                                    const thumbnailHtml = resolvedThumb 
+                                        ? `<div style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; border-radius: 8px; overflow: hidden; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><img src="${resolvedThumb}" style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; object-fit: cover; display: block;" onerror="this.outerHTML='<div style=\'width: 48px; height: 48px; display: flex; justify-content: center; align-items: center;\'><md-icon style=\'color: var(--md-sys-color-primary);\'>${icon}</md-icon></div>'"></div>` 
                                         : fallbackStr;
                                     
                                     const dateHtml = child.date
@@ -447,8 +474,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 const clickPath = child.path;
                 
                 const fallbackStr = `<div style="width: 48px; height: 48px; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><md-icon style="color: var(--md-sys-color-primary);">${icon}</md-icon></div>`;
-                const thumbnailHtml = child.thumbnail 
-                    ? `<div style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; border-radius: 8px; overflow: hidden; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><img src="${child.thumbnail}" style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; object-fit: cover; display: block;" onerror="this.outerHTML='<div style=\\'width: 48px; height: 48px; display: flex; justify-content: center; align-items: center;\\'><md-icon style=\\'color: var(--md-sys-color-primary);\\'>${icon}</md-icon></div>'"></div>` 
+                const resolvedThumb = child.thumbnail ? resolveDocAssetUrl(child.path, child.thumbnail) : '';
+                const thumbnailHtml = resolvedThumb 
+                    ? `<div style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; border-radius: 8px; overflow: hidden; flex-shrink: 0; display: flex; justify-content: center; align-items: center;"><img src="${resolvedThumb}" style="width: 48px; height: 48px; min-width: 48px; min-height: 48px; max-width: 48px; max-height: 48px; object-fit: cover; display: block;" onerror="this.outerHTML='<div style=\\'width: 48px; height: 48px; display: flex; justify-content: center; align-items: center;\\'><md-icon style=\\'color: var(--md-sys-color-primary);\\'>${icon}</md-icon></div>'"></div>` 
                     : fallbackStr;
                 
                 const dateHtml = child.date
@@ -639,6 +667,22 @@ document.addEventListener('DOMContentLoaded', () => {
             
             markdownContainer.innerHTML = breadcrumbsHtml + headerHtml + marked.parse(contentToParse);
 
+            // Resolve relative image paths against the current document directory under docs/
+            markdownContainer.querySelectorAll('img').forEach(img => {
+                const src = img.getAttribute('src');
+                if (src) img.setAttribute('src', resolveDocAssetUrl(path, src));
+            });
+
+            // Rewrite relative .md links to SPA ?path= links
+            markdownContainer.querySelectorAll('a').forEach(a => {
+                const href = a.getAttribute('href');
+                if (!href || /^(https?:|mailto:|tel:|javascript:|#|\/|\?)/i.test(href)) return;
+                if (/\.md(#.*)?$/i.test(href)) {
+                    const { path: targetPath, hash } = resolveDocPath(path, href);
+                    a.setAttribute('href', `?path=${encodeURIComponent(targetPath)}${hash}`);
+                }
+            });
+
             // Wrap tables in responsive divs for mobile horizontal scrolling
             markdownContainer.querySelectorAll('table').forEach(table => {
                 const wrapper = document.createElement('div');
@@ -673,10 +717,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (href && href.includes('?path=')) {
                     a.addEventListener('click', (e) => {
                         e.preventDefault();
-                        const targetPath = new URLSearchParams(href.split('?')[1]).get('path');
+                        const [queryPart, hashPart] = href.split('?')[1].split('#');
+                        const targetPath = new URLSearchParams(queryPart).get('path');
                         if (targetPath) {
                             window.history.pushState({ path: targetPath }, '', href);
-                            loadContent(targetPath);
+                            loadContent(targetPath).then(() => {
+                                if (hashPart) {
+                                    let targetId = hashPart;
+                                    try {
+                                        targetId = decodeURIComponent(hashPart);
+                                    } catch (err) {
+                                        // Keep raw hash if decoding fails
+                                    }
+                                    const targetEl = document.getElementById(targetId);
+                                    if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth' });
+                                }
+                            });
                             currentPath = targetPath;
                             loadTree();
                         }
